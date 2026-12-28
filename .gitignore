@@ -1,0 +1,14 @@
+# Secrets : clés d'API et mots de passe, jamais sur GitHub
+.env
+
+# Données des conteneurs Docker (base, n8n), recréées automatiquement
+docker/data/
+
+# Python (script d'évaluation)
+__pycache__/
+.venv/
+
+# Fichiers système et éditeur
+.vscode/
+.DS_Store
+Thumbs.db
