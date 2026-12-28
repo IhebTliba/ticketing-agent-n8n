@@ -1,0 +1,7 @@
+# Fins de ligne Linux (LF) pour les fichiers lus dans les conteneurs Docker
+*.sql   text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.sh    text eol=lf
+*.json  text eol=lf
+.env*   text eol=lf
