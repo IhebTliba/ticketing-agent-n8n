@@ -69,6 +69,353 @@
       ],
       "id": "d5f756cc-73db-4c12-8717-2ed150f88c58",
       "name": "Valider la réponse"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "agent_decisions",
+          "mode": "list",
+          "cachedResultName": "agent_decisions"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "glpi_ticket_id",
+              "displayName": "glpi_ticket_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ticket_title",
+              "displayName": "ticket_title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reasoning",
+              "displayName": "reasoning",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "escalation_reason",
+              "displayName": "escalation_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "llm_model",
+              "displayName": "llm_model",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "latency_ms",
+              "displayName": "latency_ms",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tokens_in",
+              "displayName": "tokens_in",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tokens_out",
+              "displayName": "tokens_out",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "raw_llm_response",
+              "displayName": "raw_llm_response",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        896,
+        0
+      ],
+      "id": "a7965eca-863a-4048-b6d9-57eeb4667dbc",
+      "name": "Enregistrer la décision",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/initSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "f9e75a5a-9d7e-40f6-afb8-d4c06709a1c2",
+      "name": "GLPI - ouvrir la session",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "QqduL5kjEPqOJIjz",
+          "name": "GLPI init"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "bb6360b1-f7de-4e49-929b-ceafde2ea413",
+              "leftValue": "={{ $('Valider la réponse').item.json.decision }}",
+              "rightValue": "auto_applied",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "18ca42a0-9d88-4a6d-8b33-d2d0feae0bcb",
+      "name": "Confiance suffisante ?"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/ITILCategory?searchText[name]=^{{ $('Valider la réponse').item.json.category }}$&range=0-1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "d2cc6e54-85fd-411b-97ce-6c242e6ec50d",
+      "name": "GLPI - chercher la catégorie",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $env.GLPI_API_URL }}/Ticket/{{ $('Valider la réponse').item.json.glpi_ticket_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  input: {\n    itilcategories_id: $json.id,\n    urgency: $('Valider la réponse').item.json.priority,\n    priority: $('Valider la réponse').item.json.priority\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1792,
+        -96
+      ],
+      "id": "64faa684-3f29-45e8-b908-35b416374867",
+      "name": "GLPI - appliquer la décision",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLPI_API_URL }}/ITILFollowup",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  input: {\n    itemtype: \"Ticket\",\n    items_id: $('Valider la réponse').item.json.glpi_ticket_id,\n    is_private: 1,\n    content: `🤖 Qualifié automatiquement par l'agent IA.\\nCatégorie : ${$('Valider la réponse').item.json.category}\\nPriorité : ${$('Valider la réponse').item.json.priority}/5\\nConfiance : ${$('Valider la réponse').item.json.confidence}\\nJustification : ${$('Valider la réponse').item.json.reasoning}`\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        -96
+      ],
+      "id": "81c8970c-0e93-4165-99b9-8b870042a2c4",
+      "name": "GLPI - suivi agent",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
     }
   ],
   "pinData": {
@@ -215,6 +562,72 @@
           }
         ]
       ]
+    },
+    "Valider la réponse": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer la décision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer la décision": {
+      "main": [
+        [
+          {
+            "node": "GLPI - ouvrir la session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - ouvrir la session": {
+      "main": [
+        [
+          {
+            "node": "Confiance suffisante ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confiance suffisante ?": {
+      "main": [
+        [
+          {
+            "node": "GLPI - chercher la catégorie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - chercher la catégorie": {
+      "main": [
+        [
+          {
+            "node": "GLPI - appliquer la décision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - appliquer la décision": {
+      "main": [
+        [
+          {
+            "node": "GLPI - suivi agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -223,8 +636,9 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "2c0a3a0d-f273-4a9f-ba38-6f8f04ef671c",
+  "versionId": "60d5298a-4bf2-489b-9bc5-1cc13d35a45a",
   "meta": {
+    "templateCredsSetupCompleted": true,
     "instanceId": "ecb2bffe9068e715aed2f0e701b0e9d6f216f4120788c830287b0b9743b8010c"
   },
   "nodeGroups": [],
