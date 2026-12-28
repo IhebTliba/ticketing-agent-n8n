@@ -38,6 +38,8 @@ services:
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       LLM_MODEL: ${LLM_MODEL}
       CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD}
+      GLPI_API_URL: ${GLPI_API_URL}
+      GLPI_ESCALATION_USER_ID: ${GLPI_ESCALATION_USER_ID}
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:

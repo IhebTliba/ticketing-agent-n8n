@@ -416,6 +416,107 @@
           "name": "GLPI App-Token"
         }
       }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLPI_API_URL }}/Ticket/{{ $('Valider la réponse').item.json.glpi_ticket_id }}/Ticket_User",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  input: {\n    tickets_id: $('Valider la réponse').item.json.glpi_ticket_id,\n    users_id: Number($env.GLPI_ESCALATION_USER_ID),\n    type: 2\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1696,
+        80
+      ],
+      "id": "5986b58a-0bac-4fea-b8e9-f43871876262",
+      "name": "GLPI - assigner au technicien",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLPI_API_URL }}/ITILFollowup",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  input: {\n    itemtype: \"Ticket\",\n    items_id: $('Valider la réponse').item.json.glpi_ticket_id,\n    is_private: 1,\n    content: `⚠️ Escaladé par l'agent IA : vérification humaine nécessaire.\\nRaison : ${$('Valider la réponse').item.json.escalation_reason}\\nSuggestion de l'agent (à valider) : ${$('Valider la réponse').item.json.category}, priorité ${$('Valider la réponse').item.json.priority}/5\\nJustification : ${$('Valider la réponse').item.json.reasoning ?? 'aucune'}`\n  }\n}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2000,
+        80
+      ],
+      "id": "ae41199c-18f3-4f8f-a491-c0bfb20dc664",
+      "name": "GLPI - suivi escalade",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/killSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        2288,
+        16
+      ],
+      "id": "4c945aeb-13ff-4cd1-b258-a6075b0e2bc7",
+      "name": "GLPI - fermer la session",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
     }
   ],
   "pinData": {
@@ -604,6 +705,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "GLPI - assigner au technicien",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -628,15 +736,48 @@
           }
         ]
       ]
+    },
+    "GLPI - assigner au technicien": {
+      "main": [
+        [
+          {
+            "node": "GLPI - suivi escalade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - suivi agent": {
+      "main": [
+        [
+          {
+            "node": "GLPI - fermer la session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - suivi escalade": {
+      "main": [
+        [
+          {
+            "node": "GLPI - fermer la session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "60d5298a-4bf2-489b-9bc5-1cc13d35a45a",
+  "versionId": "f848fc8f-ccb9-474d-b1d4-20ccbfba20ce",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "ecb2bffe9068e715aed2f0e701b0e9d6f216f4120788c830287b0b9743b8010c"
