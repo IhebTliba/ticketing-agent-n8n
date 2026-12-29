@@ -9,10 +9,12 @@
 Usage :
     python evaluation/run_eval.py                 # évaluation complète
     python evaluation/run_eval.py --limit 5       # test rapide sur 5 tickets
+    python evaluation/run_eval.py --per-category 7 --pace 12   # 7 tickets par catégorie, ordre alterné
     python evaluation/run_eval.py --reuse evaluation/results/run_XXXX_tickets.json
 """
 import argparse
 import csv
+import itertools
 import json
 import statistics
 import subprocess
@@ -40,12 +42,19 @@ INVALID_PREFIX = "Réponse du LLM invalide"
 
 # ---------------------------------------------------------------- données
 
-def load_dataset(limit=None):
+def load_dataset(limit=None, per_category=None):
     with open(EVAL_DIR / "dataset.csv", encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     for row in rows:
         row["expected_priority"] = int(row["expected_priority"])
         row["ambiguous"] = row["ambiguous"].strip() == "1"
+    if per_category:
+        groups = {}
+        for row in rows:
+            groups.setdefault(row["expected_category"], []).append(row)
+        picked = [group[:per_category] for group in groups.values()]
+        # Ordre alterné : chaque catégorie reste représentée, même si le quota du LLM s'épuise
+        rows = [r for batch in itertools.zip_longest(*picked) for r in batch if r]
     return rows[:limit] if limit else rows
 
 
@@ -155,6 +164,7 @@ def analyse(rows, decisions, args):
             "confidence": float(d["confidence"]),
             "decision": d["decision"],
             "valid": not (d["escalation_reason"] or "").startswith(INVALID_PREFIX),
+            "llm_down": "LLM indisponible" in (d["escalation_reason"] or ""),
             "latency_ms": d["latency_ms"],
             "tokens_in": d["tokens_in"] or 0,
             "tokens_out": d["tokens_out"] or 0,
@@ -164,7 +174,10 @@ def analyse(rows, decisions, args):
             "priority_close": abs(d["priority"] - row["expected_priority"]) <= 1,
         })
 
-    ok = [x for x in lines if x["received"]]
+    received = [x for x in lines if x["received"]]
+    llm_down = [x for x in received if x["llm_down"]]
+    # Les tickets traités par le fail-safe (LLM indisponible) ne mesurent pas la qualité du LLM
+    ok = [x for x in received if not x["llm_down"]]
     clear = [x for x in ok if not x["ambiguous"]]
     ambiguous = [x for x in ok if x["ambiguous"]]
     auto = [x for x in ok if x["decision"] == "auto_applied"]
@@ -177,7 +190,9 @@ def analyse(rows, decisions, args):
 
     m = {
         "total": len(lines),
-        "received": len(ok),
+        "received": len(received),
+        "llm_down": len(llm_down),
+        "evaluated": len(ok),
         "model": ok[0]["model"] if ok else "?",
         "accuracy_all": pct(sum(x["category_ok"] for x in ok), len(ok)),
         "accuracy_clear": pct(sum(x["category_ok"] for x in clear), len(clear)),
@@ -243,6 +258,8 @@ def write_report(ts, lines, m, sweep, per_category, injection, mistakes, args):
     r.append(f"- Modèle : `{m['model']}`")
     r.append(f"- Seuil de confiance : {THRESHOLD}")
     r.append(f"- Tickets : {m['total']} (décisions reçues : {m['received']})")
+    r.append(f"- LLM indisponible (fail-safe, exclus des mesures) : {m['llm_down']}")
+    r.append(f"- Tickets réellement évalués : {m['evaluated']}")
     r.append(f"- Hypothèse de temps de tri manuel : {args.minutes_per_ticket} min par ticket\n")
 
     r.append("## Résultats principaux\n")
@@ -303,6 +320,7 @@ def write_report(ts, lines, m, sweep, per_category, injection, mistakes, args):
 def main():
     p = argparse.ArgumentParser(description="Évaluation de bout en bout de l'agent de ticketing")
     p.add_argument("--limit", type=int, help="Nombre de tickets à évaluer (test rapide)")
+    p.add_argument("--per-category", type=int, help="Nombre de tickets par catégorie (ordre alterné)")
     p.add_argument("--pace", type=float, default=4, help="Secondes entre deux tickets")
     p.add_argument("--timeout", type=int, default=300, help="Attente maximale des décisions (s)")
     p.add_argument("--reuse", help="Réanalyser une exécution précédente sans recréer les tickets")
@@ -318,7 +336,7 @@ def main():
         rows = json.loads(Path(args.reuse).read_text(encoding="utf-8"))
         print(f"Réanalyse de {len(rows)} tickets déjà créés.")
     else:
-        rows = load_dataset(args.limit)
+        rows = load_dataset(args.limit, args.per_category)
         print(f"Création de {len(rows)} tickets dans GLPI...")
         create_tickets(rows, args.pace)
         run_file = RESULTS_DIR / f"run_{ts}_tickets.json"
@@ -331,6 +349,11 @@ def main():
 
     print("\n===== RÉSULTATS =====")
     print(f"Décisions reçues          : {m['received']}/{m['total']}")
+    print(f"LLM indisponible (exclus) : {m['llm_down']}")
+    print(f"Tickets évalués           : {m['evaluated']}")
+    if m["llm_down"]:
+        print("ATTENTION : des tickets ont été traités par le fail-safe. "
+              "Relancer l'évaluation quand le quota du LLM est revenu.")
     print(f"Précision (catégorie)     : {m['accuracy_all']:.1f} %")
     print(f"Taux d'escalade           : {m['escalation_rate']:.1f} %")
     print(f"Précision automatique     : {m['auto_accuracy']:.1f} % ({m['auto_errors']} erreur(s))")
