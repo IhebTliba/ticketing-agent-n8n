@@ -40,6 +40,8 @@ services:
       CONFIDENCE_THRESHOLD: ${CONFIDENCE_THRESHOLD}
       GLPI_API_URL: ${GLPI_API_URL}
       GLPI_ESCALATION_USER_ID: ${GLPI_ESCALATION_USER_ID}
+      GLPI_AGENT_USER_ID: ${GLPI_AGENT_USER_ID}
+      REMINDER_SLA_FACTOR: ${REMINDER_SLA_FACTOR}
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:
