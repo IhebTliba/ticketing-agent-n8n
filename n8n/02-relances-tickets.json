@@ -1,0 +1,408 @@
+{
+  "name": "02 - Relances des tickets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "name": "Toutes les heures",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "0691bf50-dc4d-480d-a9bb-029822c2fc68"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/initSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "name": "GLPI - ouvrir la session (lecture)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b97c538f-1d5a-44fb-afca-14afd834edb5",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "QqduL5kjEPqOJIjz",
+          "name": "GLPI init"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/Ticket",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "range",
+              "value": "0-999"
+            },
+            {
+              "name": "is_deleted",
+              "value": "0"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session (lecture)').first().json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "GLPI - tickets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "73a81936-9094-479c-96e1-330b5e55a7a0",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/killSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session (lecture)').first().json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "GLPI - fermer la session (lecture)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        656,
+        0
+      ],
+      "executeOnce": true,
+      "id": "28dab30b-d7a9-4854-9dae-db2b47d82bc6",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT glpi_ticket_id, MAX(last_activity_at) AS last_activity_at\nFROM ticket_reminders\nGROUP BY glpi_ticket_id;",
+        "options": {}
+      },
+      "name": "Dernières activités connues",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        880,
+        0
+      ],
+      "executeOnce": true,
+      "id": "742cc326-6ea1-4f4a-b616-fa641eecf18c",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calcule, pour chaque ticket ouvert, son inactivité et le niveau de relance selon le SLA de sa priorité.\nconst AGENT_USER_ID = Number($env.GLPI_AGENT_USER_ID);   // agent-ia : ses propres modifications ne comptent pas comme une activité\nconst FACTOR = Number($env.REMINDER_SLA_FACTOR || 1);    // 1 en production ; 0.01 pour tester (1 h devient 36 s)\nconst SLA_HOURS = { 5: 1, 4: 4, 3: 24, 2: 72, 1: 72 };   // délai sans action accepté, par priorité\nconst STATUTS_A_RELANCER = [1, 2, 3];                    // nouveau, en cours (attribué), en cours (planifié) ; pas 4 = en attente du client\nconst DEPUIS_TICKET = 253;                               // TEST : ignore les anciens tickets d'évaluation (mettre 0 en production)\nconst MAX_PAR_PASSAGE = 10;                              // sécurité : jamais plus de 10 relances par passage\n\n// Dernière activité HUMAINE déjà connue, par ticket (enregistrée lors des relances précédentes)\nconst known = {};\nfor (const row of $('Dernières activités connues').all()) {\n  if (row.json.glpi_ticket_id) known[row.json.glpi_ticket_id] = new Date(row.json.last_activity_at);\n}\n\n// GLPI renvoie \"AAAA-MM-JJ HH:MM:SS\" sans fuseau : on la lit comme une heure locale (fuseau de n8n, Africa/Tunis)\nconst parseGlpi = (s) => new Date(String(s).replace(' ', 'T'));\nconst duree = (x) => (x < 1 ? `${Math.round(x * 60)} min` : `${Math.round(x * 10) / 10} h`);\n\nconst now = new Date();\nconst relances = [];\nfor (const { json: t } of $('GLPI - tickets').all()) {\n  if (!STATUTS_A_RELANCER.includes(Number(t.status))) continue;\n  if (Number(t.id) < DEPUIS_TICKET) continue;\n\n  // Si l'agent est le dernier à avoir modifié le ticket (sa propre relance), on garde la dernière activité humaine connue\n  const parAgent = Number(t.users_id_lastupdater) === AGENT_USER_ID;\n  const lastActivity = parAgent && known[t.id] ? known[t.id] : parseGlpi(t.date_mod);\n\n  const priority = Math.min(Math.max(Number(t.priority) || 3, 1), 5);   // GLPI va jusqu'à 6 (majeure) : on ramène à 1-5\n  const sla = (SLA_HOURS[priority] ?? 24) * FACTOR;\n  const hours = (now - lastActivity) / 3600000;\n  const level = hours >= 2 * sla ? 2 : hours >= sla ? 1 : 0;\n  if (level === 0) continue;\n\n  const message = level === 1\n    ? `⏰ Relance automatique : aucune action sur ce ticket depuis ${duree(hours)} (délai prévu pour la priorité ${priority} : ${duree(sla)}). Merci de le traiter ou de le mettre à jour.`\n    : `🚨 Escalade automatique : aucune action depuis ${duree(hours)}, soit plus du double du délai prévu (${duree(sla)}). Le responsable du support doit intervenir.`;\n\n  relances.push({ json: {\n    glpi_ticket_id: Number(t.id),\n    title: t.name,\n    priority,\n    level,\n    last_activity_at: lastActivity.toISOString(),\n    glpi_date_mod: t.date_mod,            // valeur brute, pour vérifier le fuseau horaire pendant les tests\n    sla_hours: Math.round(sla * 1000) / 1000,\n    hours_inactive: Math.round(hours * 100) / 100,\n    message,\n  }});\n}\n\n// Les plus urgents d'abord : priorité la plus haute, puis retard le plus long\nrelances.sort((a, b) => b.json.priority - a.json.priority || b.json.hours_inactive - a.json.hours_inactive);\nreturn relances.slice(0, MAX_PAR_PASSAGE);\n"
+      },
+      "name": "Calculer les retards",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        0
+      ],
+      "id": "9d704484-7876-492f-ba8a-d1f87adf7b84"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO ticket_reminders (glpi_ticket_id, priority, level, last_activity_at, sla_hours, hours_inactive)\nVALUES ($1, $2, $3, $4, $5, $6)\nON CONFLICT DO NOTHING\nRETURNING id, glpi_ticket_id, level;",
+        "options": {
+          "queryReplacement": "={{ [ $json.glpi_ticket_id, $json.priority, $json.level, $json.last_activity_at, $json.sla_hours, $json.hours_inactive ] }}"
+        }
+      },
+      "name": "Enregistrer la relance",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        1328,
+        0
+      ],
+      "id": "89d063f4-284f-47e1-b0a9-89e3842c6778",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// \"Enregistrer la relance\" renvoie (id, glpi_ticket_id, level) pour chaque relance NOUVELLE seulement.\n// On associe par la clé (ticket + niveau), et non par la position : c'est fiable même si n8n\n// renvoie moins d'éléments qu'il n'en a reçu (par exemple un seul { success: true } pour tout un lot).\nconst enregistrees = new Set(\n  $input.all()\n    .filter(item => item.json.id)\n    .map(item => `${item.json.glpi_ticket_id}:${item.json.level}`)\n);\n\nconst nouvelles = $('Calculer les retards').all()\n  .filter(item => enregistrees.has(`${item.json.glpi_ticket_id}:${item.json.level}`))\n  .map(item => ({ json: item.json }));\n\n// Liste vide = rien de nouveau : les nœuds suivants ne s'exécutent pas.\nreturn nouvelles;"
+      },
+      "name": "Garder les nouvelles relances",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        0
+      ],
+      "id": "9a88cd5a-4c50-4e3c-9ced-95b5521b0073"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/initSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "name": "GLPI - ouvrir la session (écriture)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "id": "eab05d99-26b8-4182-9347-7c27e5467763",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "QqduL5kjEPqOJIjz",
+          "name": "GLPI init"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLPI_API_URL }}/ITILFollowup",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input: { itemtype: 'Ticket', items_id: $('Garder les nouvelles relances').item.json.glpi_ticket_id, is_private: 1, content: $('Garder les nouvelles relances').item.json.message } }) }}",
+        "options": {}
+      },
+      "name": "GLPI - note de relance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1984,
+        0
+      ],
+      "id": "469f1b1d-9d38-4322-a226-9cfe92aecb1f",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/killSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session (écriture)').item.json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "GLPI - fermer la session (écriture)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2208,
+        0
+      ],
+      "id": "b8049d24-0d3b-4e54-b723-e6c0fbbc81b7",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Toutes les heures": {
+      "main": [
+        [
+          {
+            "node": "GLPI - ouvrir la session (lecture)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - ouvrir la session (lecture)": {
+      "main": [
+        [
+          {
+            "node": "GLPI - tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - tickets": {
+      "main": [
+        [
+          {
+            "node": "GLPI - fermer la session (lecture)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - fermer la session (lecture)": {
+      "main": [
+        [
+          {
+            "node": "Dernières activités connues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dernières activités connues": {
+      "main": [
+        [
+          {
+            "node": "Calculer les retards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer les retards": {
+      "main": [
+        [
+          {
+            "node": "Enregistrer la relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enregistrer la relance": {
+      "main": [
+        [
+          {
+            "node": "Garder les nouvelles relances",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garder les nouvelles relances": {
+      "main": [
+        [
+          {
+            "node": "GLPI - ouvrir la session (écriture)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - ouvrir la session (écriture)": {
+      "main": [
+        [
+          {
+            "node": "GLPI - note de relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - note de relance": {
+      "main": [
+        [
+          {
+            "node": "GLPI - fermer la session (écriture)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "fcbf2940-603d-4a5f-b70d-2d30ca1e977c",
+  "meta": {
+    "instanceId": "ecb2bffe9068e715aed2f0e701b0e9d6f216f4120788c830287b0b9743b8010c"
+  },
+  "nodeGroups": [],
+  "id": "Y7qCYTkHySojLxjc",
+  "tags": []
+}
