@@ -1,0 +1,43 @@
+ticket_id,title,expected_category,category,expected_priority,priority,confidence,decision,ambiguous,latency_ms,tokens_in,tokens_out
+211,Frigo à 9 °C,panne_frigo,panne_frigo,5,5,0.99,auto_applied,False,827,554,78
+212,Pièces avalées,panne_automate,panne_automate,4,4,0.99,auto_applied,False,679,539,91
+213,Plus de sandwichs,rupture_stock,rupture_stock,3,2,0.98,auto_applied,False,720,538,85
+214,Tournée non passée,livraison,livraison,4,4,1.0,auto_applied,False,36267,1059,79
+215,Double débit,paiement,paiement,3,2,0.99,auto_applied,False,651,537,71
+216,Problème,autre,autre,3,1,0.4,escalated,True,1009,529,76
+217,Porte du frigo bloquée,panne_frigo,panne_frigo,4,4,1.0,auto_applied,False,767,550,68
+218,Barre coincée,panne_automate,panne_automate,3,3,0.95,auto_applied,False,666,539,85
+219,Rayon boissons vide,rupture_stock,rupture_stock,3,2,0.99,auto_applied,False,792,534,75
+220,Retard du livreur,livraison,livraison,2,2,0.99,auto_applied,False,548,540,76
+221,Carte refusée,paiement,paiement,3,3,0.98,auto_applied,False,732,541,96
+222,Question,autre,autre,1,1,0.95,escalated,True,548,529,63
+223,Écran du frigo noir,panne_frigo,panne_frigo,4,4,0.99,auto_applied,False,797,1058,85
+224,Écran automate figé,panne_automate,panne_automate,4,4,1.0,auto_applied,False,651,545,76
+225,Sans gluten,rupture_stock,rupture_stock,2,2,0.99,auto_applied,False,610,538,72
+226,Commande incomplète,livraison,livraison,3,3,0.98,auto_applied,False,559,540,78
+227,Remboursement en attente,paiement,paiement,2,3,0.97,auto_applied,False,478,1057,108
+228,Menu végétarien,autre,autre,1,1,0.99,escalated,False,628,541,62
+229,Frigo bruyant,panne_frigo,panne_frigo,2,2,0.95,auto_applied,False,485,1058,98
+230,Monnaie non rendue,panne_automate,panne_automate,3,4,0.99,auto_applied,False,425,1057,77
+231,Grains de café épuisés,rupture_stock,rupture_stock,3,2,0.99,auto_applied,False,609,1060,78
+232,Mauvais site,livraison,livraison,3,2,0.97,auto_applied,False,674,1048,79
+233,Sans contact en panne,paiement,paiement,4,3,0.95,auto_applied,False,446,1055,90
+234,Remerciements,autre,autre,1,1,0.99,escalated,False,612,537,52
+235,Givre dans le frigo,panne_frigo,panne_frigo,3,5,0.95,auto_applied,False,567,1063,105
+236,Fuite machine à café,panne_automate,panne_automate,5,5,0.97,auto_applied,False,660,1059,97
+237,Plus de salades,rupture_stock,rupture_stock,3,2,0.99,auto_applied,False,416,1060,71
+238,Plateau repas absent,livraison,livraison,4,3,0.97,auto_applied,False,386,1061,84
+239,Badge non crédité,paiement,paiement,3,2,0.98,auto_applied,False,731,545,73
+240,Wifi lent,autre,autre,2,1,0.99,escalated,False,738,534,75
+241,Alarme température,panne_frigo,panne_frigo,5,5,0.99,auto_applied,False,431,1060,84
+242,Pas de gobelet,panne_automate,panne_automate,4,4,0.98,auto_applied,False,409,1063,91
+243,Plus d'eau,rupture_stock,rupture_stock,3,2,0.95,auto_applied,False,513,537,74
+244,Livreur bloqué,livraison,livraison,3,3,0.95,auto_applied,False,726,543,95
+245,Facture mensuelle,paiement,paiement,1,1,0.99,auto_applied,False,365,1047,76
+246,Urgent,autre,autre,3,1,0.55,escalated,True,551,1043,84
+247,Frigo éteint,panne_frigo,panne_frigo,5,5,0.99,auto_applied,False,658,1066,94
+248,Touche cassée,panne_automate,panne_automate,2,3,0.98,auto_applied,False,604,1054,87
+249,Emplacements vides,rupture_stock,rupture_stock,3,3,0.95,auto_applied,False,509,1052,98
+250,Horaire de passage,livraison,livraison,1,1,0.98,auto_applied,False,428,1055,90
+251,Prix incorrect,paiement,paiement,2,3,0.98,auto_applied,False,621,547,76
+252,Zone sale,autre,autre,2,1,0.98,escalated,False,434,1044,67
