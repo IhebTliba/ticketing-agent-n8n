@@ -209,6 +209,128 @@
           "name": "GLPI App-Token"
         }
       }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Ferme les alertes dont l'anomalie a disparu.\n-- Hystérésis pour la température : l'alerte ne se ferme que si TOUTES les mesures des 15 dernières minutes\n-- sont sous le seuil (on ouvre à 80 % au-dessus sur 30 min, on ferme à 100 % en dessous sur 15 min).\nUPDATE fridge_alerts a\nSET resolved_at = now()\nFROM fridges f\nWHERE f.fridge_id = a.fridge_id\n  AND a.resolved_at IS NULL\n  AND NOT EXISTS (\n        SELECT 1 FROM v_fridge_anomalies v\n        WHERE v.fridge_id = a.fridge_id AND v.alert_type = a.alert_type)\n  AND (a.alert_type <> 'temperature_haute'\n       OR (SELECT COUNT(*) >= 10 AND COUNT(*) FILTER (WHERE t.temperature_c > f.temp_max_c) = 0\n           FROM fridge_telemetry t\n           WHERE t.fridge_id = a.fridge_id\n             AND t.measured_at > now() - interval '15 minutes'))\nRETURNING a.alert_id, a.fridge_id, a.alert_type, a.glpi_ticket_id, a.started_at, a.resolved_at;",
+        "options": {}
+      },
+      "name": "Clôturer les alertes terminées",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -112,
+        64
+      ],
+      "id": "e50071e9-2994-4473-9f77-aa4239cb885c",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rédige la note \"retour à la normale\" pour chaque alerte tout juste résolue qui a un ticket.\n// Si l'UPDATE n'a rien fermé, n8n renvoie { success: true } sans alert_id : la liste est vide et la branche s'arrête.\nconst raisons = {\n  temperature_haute: 'la température est revenue sous le seuil depuis au moins 15 minutes',\n  hors_ligne: 'le frigo envoie de nouveau ses mesures',\n  anomalie_statistique: 'la température est revenue à son niveau habituel',\n};\nconst duree = (debut, fin) => {\n  const min = Math.round((new Date(fin) - new Date(debut)) / 60000);\n  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;\n};\n\nreturn $input.all()\n  .filter(({ json: a }) => a.alert_id && a.glpi_ticket_id)\n  .map(({ json: a }) => ({\n    json: {\n      glpi_ticket_id: a.glpi_ticket_id,\n      content: `✅ Retour à la normale détecté automatiquement pour le frigo ${a.fridge_id} : ${raisons[a.alert_type]}. Durée de l'incident : ${duree(a.started_at, a.resolved_at)}. Merci de vérifier l'état des produits (DLC, chaîne du froid) avant de clôturer le ticket.`,\n    },\n  }));\n"
+      },
+      "name": "Rédiger la note de retour à la normale",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        64
+      ],
+      "id": "aa885173-2156-4051-90ed-114679715775"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/initSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "name": "GLPI - ouvrir la session (retour)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        336,
+        64
+      ],
+      "id": "31513d4a-e9d4-4c04-b555-f7941dc59b3b",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "QqduL5kjEPqOJIjz",
+          "name": "GLPI init"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLPI_API_URL }}/ITILFollowup",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input: { itemtype: 'Ticket', items_id: $('Rédiger la note de retour à la normale').item.json.glpi_ticket_id, is_private: 1, content: $('Rédiger la note de retour à la normale').item.json.content } }) }}",
+        "options": {}
+      },
+      "name": "GLPI - note de retour à la normale",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        544,
+        64
+      ],
+      "id": "3160e191-e752-4728-b17d-668bbccad6d8",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/killSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session (retour)').item.json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "GLPI - fermer la session (retour)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        768,
+        64
+      ],
+      "id": "1e174ae2-ae0a-4a72-9131-b684a957e220",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -218,6 +340,11 @@
         [
           {
             "node": "Anomalies détectées",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Clôturer les alertes terminées",
             "type": "main",
             "index": 0
           }
@@ -300,6 +427,50 @@
           }
         ]
       ]
+    },
+    "Clôturer les alertes terminées": {
+      "main": [
+        [
+          {
+            "node": "Rédiger la note de retour à la normale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rédiger la note de retour à la normale": {
+      "main": [
+        [
+          {
+            "node": "GLPI - ouvrir la session (retour)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - ouvrir la session (retour)": {
+      "main": [
+        [
+          {
+            "node": "GLPI - note de retour à la normale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - note de retour à la normale": {
+      "main": [
+        [
+          {
+            "node": "GLPI - fermer la session (retour)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -308,7 +479,7 @@
     "binaryMode": "separate",
     "availableInMCP": true
   },
-  "versionId": "062e7057-eabe-47c8-85f9-e024dabb1cd3",
+  "versionId": "a0842704-c915-486d-8fe1-462e1ffbaa05",
   "meta": {
     "instanceId": "ecb2bffe9068e715aed2f0e701b0e9d6f216f4120788c830287b0b9743b8010c"
   },
