@@ -19,13 +19,21 @@ too_hot AS (
        AND AVG((temperature_c > temp_max_c)::int) >= 0.8
 ),
 hot AS (
+    -- Début de l'épisode : première mesure AU-DESSUS du seuil après la dernière mesure
+    -- encore sous le seuil AVANT la fenêtre de 30 min. Jamais vide : la règle 1 garantit
+    -- qu'au moins 80 % des mesures de la fenêtre sont au-dessus.
+    -- (Corrige le cas de la réparation : les dernières mesures repassent sous le seuil
+    --  alors que la fenêtre de 30 min signale encore l'anomalie.)
     SELECT h.*,
            (SELECT MIN(t.measured_at)
             FROM fridge_telemetry t
             WHERE t.fridge_id = h.fridge_id
+              AND t.temperature_c > h.temp_max_c
               AND t.measured_at > COALESCE(
                     (SELECT MAX(o.measured_at) FROM fridge_telemetry o
-                     WHERE o.fridge_id = h.fridge_id AND o.temperature_c <= h.temp_max_c),
+                     WHERE o.fridge_id = h.fridge_id
+                       AND o.temperature_c <= h.temp_max_c
+                       AND o.measured_at < now() - interval '30 minutes'),
                     '-infinity'::timestamptz)
            ) AS started_at
     FROM too_hot h
