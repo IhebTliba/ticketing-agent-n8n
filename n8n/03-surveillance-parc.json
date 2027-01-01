@@ -1,0 +1,318 @@
+{
+  "name": "03 - Surveillance du parc",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "name": "Toutes les 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -544,
+        -160
+      ],
+      "id": "3f96dce8-4c3b-4a2f-8349-74b62924ccfe"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT fridge_id, alert_type, started_at, max_temperature_c, details\nFROM v_fridge_anomalies;",
+        "options": {}
+      },
+      "name": "Anomalies détectées",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -320,
+        -160
+      ],
+      "id": "a80e425a-8cc9-4a9b-b088-c18b14454487",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Une seule alerte ouverte par frigo et par type : une anomalie déjà ouverte est ignorée\nINSERT INTO fridge_alerts (fridge_id, alert_type, started_at, max_temperature_c, details)\nVALUES ($1, $2, $3, $4, $5::jsonb)\nON CONFLICT DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [ $json.fridge_id, $json.alert_type, $json.started_at, $json.max_temperature_c, JSON.stringify($json.details) ] }}"
+        }
+      },
+      "name": "Ouvrir les alertes",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        -96,
+        -160
+      ],
+      "id": "ee5d70f3-189e-4066-9cbf-67920f09a2ef",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "-- Les alertes ouvertes qui n'ont pas encore de ticket (nouvelles, ou création échouée au passage précédent)\nSELECT a.alert_id, a.fridge_id, a.alert_type, a.started_at, a.max_temperature_c, a.details,\n       f.site, f.product_type, f.temp_max_c\nFROM fridge_alerts a\nJOIN fridges f USING (fridge_id)\nWHERE a.resolved_at IS NULL\n  AND a.glpi_ticket_id IS NULL\nORDER BY a.alert_id\nLIMIT 10;",
+        "options": {}
+      },
+      "name": "Alertes sans ticket",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        112,
+        -160
+      ],
+      "executeOnce": true,
+      "id": "775a4ea2-e8e1-49f9-9eac-8246d880c169",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rédige un ticket clair et explicable pour chaque alerte encore sans ticket.\n// Le texte doit permettre à l'agent de qualification (workflow 01) de classer le ticket,\n// et au technicien de comprendre tout de suite quoi faire.\nconst heure = (d) => new Date(d).toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });\nconst depuis = (d) => Math.round((Date.now() - new Date(d).getTime()) / 60000);\nconst deg = (x) => Number(x).toFixed(1).replace('.', ',');\n\nreturn $input.all().map(({ json: a }) => {\n  const d = typeof a.details === 'string' ? JSON.parse(a.details) : (a.details || {});\n  const lieu = `${a.site} (${String(a.product_type).toLowerCase()})`;\n  let name;\n  let content;\n\n  if (a.alert_type === 'temperature_haute') {\n    name = `Frigo ${a.fridge_id} : température haute (${deg(a.max_temperature_c)} °C)`;\n    content = `Alerte automatique de surveillance du parc. Le frigo connecté ${a.fridge_id}, ${lieu}, est au-dessus de son seuil de ${deg(a.temp_max_c)} °C depuis ${depuis(a.started_at)} minutes (depuis ${heure(a.started_at)}, heure de Paris), avec un maximum de ${deg(a.max_temperature_c)} °C. La chaîne du froid et la DLC des produits sont en jeu : intervention urgente.`;\n  } else if (a.alert_type === 'hors_ligne') {\n    name = `Frigo ${a.fridge_id} : hors ligne`;\n    content = `Alerte automatique de surveillance du parc. Le frigo connecté ${a.fridge_id}, ${lieu}, n'envoie plus aucune mesure depuis ${depuis(a.started_at)} minutes (dernière mesure à ${heure(a.started_at)}, heure de Paris). Le frigo est peut-être débranché ou son boîtier a perdu la connexion : la température n'est plus surveillée. Vérifier l'alimentation et la connexion.`;\n  } else {\n    name = `Frigo ${a.fridge_id} : dérive de température (contrôle préventif)`;\n    content = `Alerte automatique de surveillance du parc. Le frigo connecté ${a.fridge_id}, ${lieu}, fonctionne à ${deg(d.mediane_derniere_heure_c)} °C depuis environ une heure, au lieu de ${deg(d.habitude_c)} °C habituellement (écart inhabituel, z = ${String(d.z_score).replace('.', ',')}). Il reste sous son seuil de ${deg(a.temp_max_c)} °C, mais cette dérive annonce souvent une panne du compresseur : contrôle préventif conseillé avant la perte de marchandise.`;\n  }\n\n  return { json: { alert_id: a.alert_id, fridge_id: a.fridge_id, alert_type: a.alert_type, name, content } };\n});\n"
+      },
+      "name": "Rédiger le ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        -160
+      ],
+      "id": "29625d39-a182-4ae8-b48c-85b413800ca0"
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/initSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {}
+      },
+      "name": "GLPI - ouvrir la session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        -160
+      ],
+      "id": "1a5010a8-0635-45b9-8e24-2eddbfb679ab",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "QqduL5kjEPqOJIjz",
+          "name": "GLPI init"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.GLPI_API_URL }}/Ticket",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $json.session_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input: { name: $('Rédiger le ticket').item.json.name, content: $('Rédiger le ticket').item.json.content } }) }}",
+        "options": {}
+      },
+      "name": "GLPI - créer le ticket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        784,
+        -160
+      ],
+      "id": "892caa45-dffe-43dc-80f0-7a7a9f576180",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE fridge_alerts SET glpi_ticket_id = $1 WHERE alert_id = $2 RETURNING alert_id, glpi_ticket_id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.id, $('Rédiger le ticket').item.json.alert_id ] }}"
+        }
+      },
+      "name": "Lier le ticket à l'alerte",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        992,
+        -160
+      ],
+      "id": "8e0ea86e-7ebd-4449-b08d-15ff9eeb3942",
+      "credentials": {
+        "postgres": {
+          "id": "4O6Q4fgWqW49lgAa",
+          "name": "Postgres ticketing"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.GLPI_API_URL }}/killSession",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Session-Token",
+              "value": "={{ $('GLPI - ouvrir la session').item.json.session_token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "GLPI - fermer la session",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1216,
+        -160
+      ],
+      "id": "9d37b2a7-31dc-4e48-9241-4edf98dab57e",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "1ptMITKcW3Wejc86",
+          "name": "GLPI App-Token"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Toutes les 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Anomalies détectées",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anomalies détectées": {
+      "main": [
+        [
+          {
+            "node": "Ouvrir les alertes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ouvrir les alertes": {
+      "main": [
+        [
+          {
+            "node": "Alertes sans ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alertes sans ticket": {
+      "main": [
+        [
+          {
+            "node": "Rédiger le ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rédiger le ticket": {
+      "main": [
+        [
+          {
+            "node": "GLPI - ouvrir la session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - ouvrir la session": {
+      "main": [
+        [
+          {
+            "node": "GLPI - créer le ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GLPI - créer le ticket": {
+      "main": [
+        [
+          {
+            "node": "Lier le ticket à l'alerte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lier le ticket à l'alerte": {
+      "main": [
+        [
+          {
+            "node": "GLPI - fermer la session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "062e7057-eabe-47c8-85f9-e024dabb1cd3",
+  "meta": {
+    "instanceId": "ecb2bffe9068e715aed2f0e701b0e9d6f216f4120788c830287b0b9743b8010c"
+  },
+  "nodeGroups": [],
+  "id": "ygy8NG0DJYGnBXQU",
+  "tags": []
+}

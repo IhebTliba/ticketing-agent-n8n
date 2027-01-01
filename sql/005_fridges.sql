@@ -48,6 +48,10 @@ INSERT INTO fridges (fridge_id, site, product_type, temp_min_c, temp_max_c) VALU
     ('FR-08', 'Toulouse - Technopole, hall',           'Plats cuisinés',       2, 4),
     ('FR-09', 'Marseille - Euroméditerranée',          'Sandwichs et salades', 2, 4),
     ('FR-10', 'Strasbourg - Centre d''affaires',       'Produits laitiers',    2, 6)
-ON CONFLICT (fridge_id) DO NOTHING;
+ON CONFLICT (fridge_id) DO UPDATE SET
+    site         = EXCLUDED.site,
+    product_type = EXCLUDED.product_type,
+    temp_min_c   = EXCLUDED.temp_min_c,
+    temp_max_c   = EXCLUDED.temp_max_c;
 
 GRANT SELECT ON fridges, fridge_telemetry, fridge_alerts TO metabase_reader;
